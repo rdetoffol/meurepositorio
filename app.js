@@ -1,6 +1,6 @@
 // ===== Estado e persistência (localStorage) =====
 const KEY='financas.v1',$=s=>document.querySelector(s);
-const DEF=()=>({tx:[],bens:[],inv:{xp:[],wss:[],av:[]},cfg:{usd:5.5,theme:'auto',autoDays:7}});
+const DEF=()=>({tx:[],bens:[],rec:[],inv:{xp:[],wss:[],av:[]},cfg:{usd:5.5,theme:'auto',autoDays:7}});
 const merge=d=>{const m={...DEF(),...d,cfg:{...DEF().cfg,...d.cfg},inv:{...DEF().inv,...d.inv}};
   if(!d.inv){const sm=a=>(a||[]).reduce((s,x)=>s+x.qty*x.price,0),v={xp:sm(d.xp),av:sm(d.av),wss:d.wss?.saldo||0};
     for(const k in v)if(v[k]>0)m.inv[k]=[{id:Math.random().toString(36).slice(2,10),month:new Date().toISOString().slice(0,7),saldo:v[k],aporte:0,patr:0,fx:m.cfg.usd}]}
@@ -8,7 +8,7 @@ const merge=d=>{const m={...DEF(),...d,cfg:{...DEF().cfg,...d.cfg},inv:{...DEF()
 let S=load(),FH=null,wt;
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));return d?merge(d):DEF()}catch{return DEF()}}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{alert('Não foi possível salvar os dados neste navegador.')}clearTimeout(wt);wt=setTimeout(fileWrite,800)};
-const ui={tab:'dash',per:'cur',from:'',to:'',inv:'xp',ch:'all',my:'all'};
+const ui={tab:'dash',per:'cur',from:'',to:'',inv:'xp',ch:'all',my:'all',txv:'list'};
 
 // ===== Utilitários =====
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -91,14 +91,14 @@ function donut(items){const t=sum(items,i=>i[1]);if(!t)return'<p class=mut>Nenhu
   const arcs=items.map(([,v],k)=>{const p=v/t*100,s=`<circle cx="21" cy="21" r="15.915" fill="none" stroke="${COL[k%9]}" stroke-width="6" stroke-dasharray="${p} ${100-p}" stroke-dashoffset="${25-off}"/>`;off+=p;return s}).join('');
   return `<div class=donut><svg viewBox="0 0 42 42">${arcs}<text x="21" y="22.4" text-anchor="middle" font-size="3.4" font-weight="700" fill="currentColor">${money(t)}</text></svg><ul>${items.map(([c,v],k)=>`<li><i style="background:${COL[k%9]}"></i>${esc(c)}<b>${(v/t*100).toFixed(0)}%</b></li>`).join('')}</ul></div>`}
 
-function tx(){const L=inR(range(ui.per)).sort((x,y)=>y.date.localeCompare(x.date)),by={};
+function tx(){if(ui.txv=='rec')return txTabs()+recView();const L=inR(range(ui.per)).sort((x,y)=>y.date.localeCompare(x.date)),by={};
   L.filter(t=>t.type=='d').forEach(t=>by[t.cat]=(by[t.cat]||0)+t.amount);
   const i=inc(L),o=outc(L);
-  return `<div class=seg>${[['cur','Mês atual'],['prev','Anterior'],['year','Ano'],['custom','Outro']].map(([k,l])=>`<button data-a=per data-id=${k} class="${ui.per==k?'on':''}">${l}</button>`).join('')}</div>
+  return txTabs()+`<div class=seg>${[['cur','Mês atual'],['prev','Anterior'],['year','Ano'],['custom','Outro']].map(([k,l])=>`<button data-a=per data-id=${k} class="${ui.per==k?'on':''}">${l}</button>`).join('')}</div>
   ${ui.per=='custom'?`<div class="card cols"><label class=mut>De<input type=date id=from value="${ui.from}"></label><label class=mut>Até<input type=date id=to value="${ui.to}"></label></div>`:''}
   <div class=card><div class=cols><div><small>Receitas</small><b class=in>${money(i)}</b></div><div><small>Despesas</small><b class=out>${money(o)}</b></div><div><small>Saldo</small><b>${money(i-o)}</b></div></div></div>
   <div class=card><h4>Despesas por categoria</h4>${donut(Object.entries(by).sort((a,b)=>b[1]-a[1]))}</div>
-  <div class=card>${L.map(t=>`<div class=item data-a=edittx data-id=${t.id}><div><b>${esc(t.cat)}</b><small>${fmtD(t.date)}, ${esc(t.acc)}${t.note?' - '+esc(t.note):''}</small></div><b class="${t.type=='r'?'in':'out'}">${t.type=='r'?'+':'−'}${money(t.amount)}</b></div>`).join('')||'<p class=mut>Nenhum lançamento no período. Toque em + para adicionar.</p>'}</div>${fab('addtx')}`}
+  <div class=card>${L.map(t=>`<div class=item data-a=edittx data-id=${t.id}><div><b>${esc(t.cat)}</b><small>${fmtD(t.date)}, ${esc(t.acc)}${t.note?' - '+esc(t.note):''}${t.pay?', '+PAYM[t.pay]:''}</small></div><b class="${t.type=='r'?'in':'out'}">${t.type=='r'?'+':'−'}${money(t.amount)}</b></div>`).join('')||'<p class=mut>Nenhum lançamento no período. Toque em + para adicionar.</p>'}</div>${fab('addtx')}`}
 
 function inv(){const k=ui.inv,u=k=='av',T=totals(),t=T.o[k],L=stats(k).reverse(),mm=m=>m.slice(5)+'/'+m.slice(0,4),
   seg=`<div class=seg>${[['xp','XP'],['wss','WSS'],['av','Avenue']].map(([a,l])=>`<button data-a=invtab data-id=${a} class="${k==a?'on':''}">${l}</button>`).join('')}</div>`;
@@ -142,6 +142,38 @@ function invForm(id){const k=ui.inv,u=k=='av',L=S.inv[k],e=L.find(x=>x.id==id)||
   f.oninput=upd;upd()}
 
 // ===== Ações =====
+// ===== Recorrências =====
+const FREQ={weekly:'Semanal',biweekly:'Quinzenal',monthly:'Mensal',bimonthly:'Bimestral',quarterly:'Trimestral',semiannual:'Semestral',yearly:'Anual'},
+PAYM={debito:'Débito automático',pix:'Pix',boleto:'Boleto',cartao:'Cartão'},
+FM={weekly:52/12,biweekly:26/12,monthly:1,bimonthly:1/2,quarterly:1/3,semiannual:1/6,yearly:1/12};
+// n-ésima ocorrência (0 = primeira data); em meses curtos usa o último dia do mês
+function nth(r,n){const[y,m,d]=r.start.split('-').map(Number);
+  if(r.freq=='weekly'||r.freq=='biweekly')return iso(new Date(y,m-1,d+n*(r.freq=='weekly'?7:14)));
+  const t=new Date(y,m-1+{monthly:1,bimonthly:2,quarterly:3,semiannual:6,yearly:12}[r.freq]*n,1),ld=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();
+  return iso(new Date(t.getFullYear(),t.getMonth(),Math.min(d,ld)))}
+const nextDue=r=>{if(r.active===false)return'';for(let i=0;i<1500;i++){const d=nth(r,i);if(r.end&&d>r.end)return'';if(d>today())return d}return''};
+const lastDue=r=>{let l='';for(let i=0;i<1500;i++){const d=nth(r,i);if(d>today())break;l=d}return l};
+// Cria os lançamentos de todos os vencimentos até hoje que ainda não foram criados.
+function genRec(){let n=0;const t=today();
+  S.rec.forEach(r=>{if(r.active===false||!r.start)return;
+    for(let i=0;i<1500;i++){const d=nth(r,i);if(d>t||(r.end&&d>r.end))break;
+      if(d>(r.last||'')){S.tx.push({id:uid(),type:r.type,amount:r.amount,date:d,cat:r.cat,acc:r.acc,note:r.desc,pay:r.pay,rid:r.id});r.last=d;n++}}});
+  if(n)save();return n}
+const txTabs=()=>`<div class=seg>${[['list','Lançamentos'],['rec','Recorrências']].map(([k,l])=>`<button data-a=txv data-id=${k} class="${ui.txv==k?'on':''}">${l}</button>`).join('')}</div>`;
+
+function recView(){const A=S.rec.filter(r=>nextDue(r)),mo=t=>sum(A.filter(r=>r.type==t),r=>r.amount*FM[r.freq]);
+  return txTabs()+`<div class=card><h4>Estimativa mensal das recorrências ativas</h4><div class=cols><div><small>Despesas</small><b class=out>${money(mo('d'))}</b></div><div><small>Receitas</small><b class=in>${money(mo('r'))}</b></div></div></div>
+  <div class=card>${[...S.rec].sort((a,b)=>(nextDue(a)||'9').localeCompare(nextDue(b)||'9')).map(r=>{const n=nextDue(r);return `<div class=item data-a=editrec data-id=${r.id}><div><b>${esc(r.desc)}</b><small>${FREQ[r.freq]}, ${PAYM[r.pay]}${r.end?', até '+fmtD(r.end):''}</small></div><div class=r><b class="${r.type=='r'?'in':'out'}">${money(r.amount)}</b><small>${r.active===false?'Pausada':n?'Próx. '+fmtD(n):'Encerrada'}</small></div></div>`}).join('')||'<p class=mut>Nenhuma recorrência. Toque em + para criar (conta de telefone, estacionamento, assinatura...).</p>'}</div>${fab('addrec')}`}
+
+function recForm(id){const e=S.rec.find(x=>x.id==id),o=e?{...e,active:e.active===false?'0':'1'}:{type:'d',desc:'',amount:'',freq:'monthly',start:today(),end:'',pay:'debito',cat:'',acc:'Conta corrente',active:'1'},
+  F=[{k:'type',l:'Tipo',opts:[['d','Despesa'],['r','Receita']]},{k:'desc',l:'Descrição (ex.: Conta de telefone)'},{k:'amount',l:'Valor (R$)',t:'number'},{k:'freq',l:'Periodicidade',opts:Object.entries(FREQ)},{k:'start',l:'Primeira data',t:'date'},{k:'end',l:'Termina em (vazio = sem fim)',t:'date',opt:1},{k:'pay',l:'Forma de pagamento',opts:Object.entries(PAYM)},{k:'cat',l:'Categoria',opts:CAT[o.type]},{k:'acc',l:'Conta ou origem',list:'accs'},{k:'active',l:'Situação',opts:[['1','Ativa'],['0','Pausada']]}];
+  sheet(id?'Editar recorrência':'Nova recorrência',F,o,r=>{
+    if(r.end&&r.end<r.start){alert('A data final precisa ser depois da primeira data.');throw 0}
+    r.active=r.active!='0';if(e&&e.active===false&&r.active)r.last=lastDue({...e,...r});
+    e?Object.assign(e,r):S.rec.push({...r,id:uid()});genRec()},
+    e&&(()=>S.rec=S.rec.filter(x=>x!==e)));
+  const n=document.createElement('small');n.textContent='Cada vencimento vira um lançamento em Transações na própria data. Se a primeira data for no passado, as ocorrências anteriores são lançadas de uma vez.';$('#sheet').firstChild.querySelector('.row').before(n)}
+
 // ===== Bens e patrimônio =====
 const TB={imovel:'Imóvel',carro:'Carro',moto:'Moto',outro:'Outro'},GB={imovel:'Imóveis',carro:'Veículos',moto:'Veículos',outro:'Outros'},fipeVT={carro:'cars',moto:'motorcycles'};
 const FIPE=['https://fipe.api.br/api/v2/','https://parallelum.com.br/fipe/api/v2/'];
@@ -195,7 +227,7 @@ async function backup(){const f=new File([JSON.stringify(S,null,1)],'financas-ba
 // ===== Ações =====
 const ACT={
   nav:id=>{ui.tab=id;render();scrollTo(0,0)},per:id=>{ui.per=id;render()},invtab:id=>{ui.inv=id;render()},chart:id=>{ui.ch=id;render()},myr:id=>{ui.my=id;render()},
-  close:()=>$('#sheet').hidden=true,addtx:()=>txForm(),edittx:txForm,addinv:()=>invForm(),editinv:invForm,addbem:()=>bemForm(),editbem:bemForm,fipeall:fipeAll,backup,
+  close:()=>$('#sheet').hidden=true,addtx:()=>txForm(),edittx:txForm,addinv:()=>invForm(),editinv:invForm,txv:id=>{ui.txv=id;render()},addrec:()=>recForm(),editrec:recForm,addbem:()=>bemForm(),editbem:bemForm,fipeall:fipeAll,backup,
   install:async()=>{DP.prompt();await DP.userChoice;DP=null;render()},
   link:async()=>{try{FH=await showSaveFilePicker({suggestedName:'financas-backup.json',types:[{accept:{'application/json':['.json']}}]});await idb('put',FH);await fileWrite();render()}catch{}},
   reativar:async()=>{try{await FH.requestPermission({mode:'readwrite'});await fileWrite();render()}catch{}},
@@ -225,6 +257,7 @@ let DP=null,SWOK=false;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();DP=e;render()});
 addEventListener('appinstalled',()=>{DP=null;render()});
 idb('get').then(h=>{if(h){FH=h;render()}}).catch(()=>{});
-render();
+genRec();render();
 navigator.storage?.persist?.();
+addEventListener('visibilitychange',()=>{if(!document.hidden&&genRec())render()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').then(()=>{SWOK=true;render()}).catch(()=>{});

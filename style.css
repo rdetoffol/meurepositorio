@@ -43,3 +43,5 @@ input,select{width:100%;padding:10px;border:1px solid var(--bd);border-radius:10
 .bar{height:8px;border-radius:99px;background:var(--bd);overflow:hidden;margin:5px 0 2px}.bar i{display:block;height:100%;border-radius:99px}
 .sh [hidden]{display:none!important}
 #nav button{font-size:10px}
+.cmp{flex-direction:column;align-items:stretch}.ring{width:170px;align-self:center}.cmpl{min-width:0;width:100%}
+.prt b{white-space:nowrap}.prt span{min-width:0}
