@@ -1,6 +1,6 @@
 // ===== Estado e persistência (localStorage) =====
 const KEY='financas.v1',$=s=>document.querySelector(s);
-const DEF=()=>({tx:[],inv:{xp:[],wss:[],av:[]},cfg:{usd:5.5,theme:'auto',autoDays:7}});
+const DEF=()=>({tx:[],bens:[],inv:{xp:[],wss:[],av:[]},cfg:{usd:5.5,theme:'auto',autoDays:7}});
 const merge=d=>{const m={...DEF(),...d,cfg:{...DEF().cfg,...d.cfg},inv:{...DEF().inv,...d.inv}};
   if(!d.inv){const sm=a=>(a||[]).reduce((s,x)=>s+x.qty*x.price,0),v={xp:sm(d.xp),av:sm(d.av),wss:d.wss?.saldo||0};
     for(const k in v)if(v[k]>0)m.inv[k]=[{id:Math.random().toString(36).slice(2,10),month:new Date().toISOString().slice(0,7),saldo:v[k],aporte:0,patr:0,fx:m.cfg.usd}]}
@@ -45,11 +45,11 @@ function series(f){const M={};
   return Object.entries(M).sort((a,b)=>a[0].localeCompare(b[0])).slice(-12)}
 function totals(){const o={};
   for(const k of['xp','wss','av']){const L=stats(k),l=L[L.length-1];o[k]={saldo:l?.saldo||0,rend:sum(L,e=>e.rend),ap:sum(L,e=>e.ap),pct:acum(L)}}
-  const xp=o.xp.saldo,ws=o.wss.saldo,av=o.av.saldo*S.cfg.usd,cash=sum(S.tx,signed),inv=xp+ws+av;
-  return{o,xp,ws,av,avU:o.av.saldo,cash,inv,net:inv+cash}}
+  const xp=o.xp.saldo,ws=o.wss.saldo,av=o.av.saldo*S.cfg.usd,cash=sum(S.tx,signed),inv=xp+ws+av,bens=sum(S.bens,b=>b.valor||0);
+  return{o,xp,ws,av,avU:o.av.saldo,cash,inv,bens,net:inv+cash+bens}}
 
 // ===== Views =====
-const NAV=[['dash','Dashboard','M4 20V10M10 20V4M16 20v-8M22 20H2'],['tx','Transações','M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4'],['inv','Investimentos','M3 17l6-6 4 4 8-8M15 7h6v6'],['cfg','Configurações','M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3']];
+const NAV=[['dash','Dashboard','M4 20V10M10 20V4M16 20v-8M22 20H2'],['tx','Transações','M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4'],['inv','Investimentos','M3 17l6-6 4 4 8-8M15 7h6v6'],['pat','Patrimônio','M3 21h18M5 21V10l7-6 7 6v11M9 21v-6h6v6'],['cfg','Configurações','M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3']];
 const row=(n,v,p,sub)=>`<div class=item><div><b>${n}</b>${sub?`<small>${sub}</small>`:''}</div><div class=r><b>${money(v)}</b>${pl(p)}</div></div>`;
 const fab=a=>`<button class=fab data-a=${a} aria-label="Adicionar">+</button>`;
 
@@ -80,7 +80,7 @@ function dash(){const T=totals(),m=inR(range('cur')),i=inc(m),o=outc(m),acc={},
   const ap=k=>'Aportes registrados: '+money(T.o[k].ap);
   return `${due()?`<div class=card><b>Hora de fazer backup</b><small style="margin-bottom:8px">Último backup: ${lastB()?fmtD(iso(new Date(lastB()))):'nunca'}</small><button class=ghost data-a=backup>Fazer backup agora</button></div>`:''}
   ${DP?'<div class="card cols" style="align-items:center"><div><b>Instalar o app</b><small>Tela cheia e uso offline.</small></div><button class=ghost data-a=install style="flex:0 0 auto">Instalar</button></div>':''}
-  <div class="card hero"><h4>Patrimônio líquido</h4><b>${money(T.net)}</b><small>Investimentos ${money(T.inv)} + caixa ${money(T.cash)}</small></div>
+  <div class="card hero"><h4>Patrimônio líquido</h4><b>${money(T.net)}</b><small>Investimentos ${money(T.inv)}, bens ${money(T.bens)} e caixa ${money(T.cash)}</small></div>
   <div class=card><h4>Saldo do mês</h4><div class=cols><div><small>Entradas</small><b class=in>${money(i)}</b></div><div><small>Saídas</small><b class=out>${money(o)}</b></div><div><small>Resultado</small><b class="${i>=o?'in':'out'}">${money(i-o)}</b></div></div></div>
   <div class=card><h4>Aporte e rendimento por mês</h4>${segc}${chart(series(ui.ch))}</div>
   ${medias()}
@@ -116,7 +116,7 @@ const cfg=()=>{const ua=navigator.userAgent,emb=/; wv\)|FBAN|FBAV|Instagram/.tes
 <div class=col style="margin-top:8px"><button class=ghost data-a=backup>Fazer backup agora</button><label class=ghost>Importar backup<input type=file id=imp accept=application/json hidden></label>
 <label class=mut>Lembrete de backup<select id=auto>${[[0,'Desligado'],[1,'Todo dia'],[7,'Toda semana'],[30,'Todo mês']].map(([v,l])=>`<option value=${v} ${S.cfg.autoDays==v?'selected':''}>${l}</option>`).join('')}</select></label><small>Último backup: ${last}</small>
 <button class="ghost danger" data-a=wipe>Apagar todos os dados</button></div></div>`};
-const VIEW={dash,tx,inv,cfg};
+const VIEW={dash,tx,inv,pat,cfg};
 
 // ===== Formulário genérico (bottom sheet) =====
 function sheet(title,fields,o,onSave,onDel){const el=$('#sheet');
@@ -142,6 +142,47 @@ function invForm(id){const k=ui.inv,u=k=='av',L=S.inv[k],e=L.find(x=>x.id==id)||
   f.oninput=upd;upd()}
 
 // ===== Ações =====
+// ===== Bens e patrimônio =====
+const TB={imovel:'Imóvel',carro:'Carro',moto:'Moto',outro:'Outro'},GB={imovel:'Imóveis',carro:'Veículos',moto:'Veículos',outro:'Outros'},fipeVT={carro:'cars',moto:'motorcycles'};
+const FIPE=['https://fipe.api.br/api/v2/','https://parallelum.com.br/fipe/api/v2/'];
+async function fipeGet(t,c,y){let er;for(const b of FIPE){try{const r=await fetch(b+fipeVT[t]+'/'+encodeURIComponent(c)+'/years'+(y?'/'+encodeURIComponent(y):''));if(r.ok)return await r.json();er=r.status}catch(e){er=e}}throw er}
+const fipePrice=j=>parseFloat(String(j.price).replace(/[^\d,]/g,'').replace(',','.'));
+const compact=v=>v>=1e6?'R$ '+(v/1e6).toFixed(2).replace('.',',')+' mi':v>=1e3?'R$ '+Math.round(v/1e3)+' mil':money(v);
+function ring(P,c){const t=sum(P,p=>p[1]);let off=0;
+  const arcs=P.map(([,v,col])=>{const p=v/t*100,a=Math.max(p-.8,0),x=`<circle cx="21" cy="21" r="15.915" fill="none" stroke="${col}" stroke-width="5" stroke-dasharray="${a} ${100-a}" stroke-dashoffset="${25-off}"/>`;off+=p;return x}).join('');
+  return `<svg viewBox="0 0 42 42" class=ring><circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--bd)" stroke-width="5"/>${arcs}<text x="21" y="20" text-anchor="middle" font-size="2.8" fill="var(--mut)">Total</text><text x="21" y="25" text-anchor="middle" font-size="4" font-weight="700" fill="currentColor">${c}</text></svg>`}
+const pr=(n,v,t,c,sub)=>{const p=t>0?Math.max(0,v/t*100):0;return `<div class=pr><div class=prt><span><i style="background:${c}"></i>${n}</span><b>${money(v)}</b></div><div class=bar><i style="width:${p.toFixed(1)}%;background:${c}"></i></div><small>${p.toFixed(1).replace('.',',')}%${sub?', '+sub:''}</small></div>`};
+
+function pat(){const T=totals(),g={},parts=[['Investimentos',T.inv,'#14a085'],['Bens',T.bens,'#3b82f6']];if(T.cash>0)parts.push(['Caixa',T.cash,'#f59e0b']);
+  const tot=sum(parts,p=>p[1]),GC={Imóveis:'#3b82f6',Veículos:'#6366f1',Outros:'#06b6d4'};
+  S.bens.forEach(b=>{const k=GB[b.tipo]||'Outros';g[k]=(g[k]||0)+(b.valor||0)});
+  const hasF=S.bens.some(b=>fipeVT[b.tipo]&&b.fipe&&b.yid);
+  return `<div class="card hero2"><h4>Patrimônio total</h4><b>${money(T.net)}</b><small>${T.cash<0?'Já desconta o caixa negativo de '+money(-T.cash):'Investimentos + bens'+(T.cash>0?' + caixa':'')}</small></div>
+  <div class=card><h4>Composição</h4>${tot>0?`<div class=cmp>${ring(parts,compact(tot))}<div class=cmpl>${parts.map(([n,v,c])=>pr(n,v,tot,c)).join('')}</div></div>`:'<p class=mut>Cadastre investimentos e bens para ver a composição.</p>'}</div>
+  <div class=card><h4>Investimentos: ${money(T.inv)}</h4>${[['XP',T.xp,'#14a085'],['WSS',T.ws,'#8b5cf6'],['Avenue',T.av,'#ec4899']].map(([n,v,c])=>pr(n,v,T.inv,c,n=='Avenue'&&T.avU?money(T.avU,1):'')).join('')}</div>
+  ${T.bens>0?`<div class=card><h4>Bens: ${money(T.bens)}</h4>${Object.entries(g).sort((a,b)=>b[1]-a[1]).map(([n,v])=>pr(n,v,T.bens,GC[n])).join('')}</div>`:''}
+  <div class=card><div class=cols style="align-items:center"><h4 style="margin:0">Meus bens</h4>${hasF?'<button class=ghost data-a=fipeall style="flex:0 0 auto;padding:6px 10px">Atualizar FIPE</button>':''}</div><small id=bmsg style="margin:6px 0"></small>${[...S.bens].sort((a,b)=>(b.valor||0)-(a.valor||0)).map(b=>`<div class=item data-a=editbem data-id=${b.id}><div><b>${esc(b.desc)}</b><small>${TB[b.tipo]||'Outro'}${b.fipe?', FIPE '+esc(b.fipe)+(b.yname?' ('+esc(b.yname)+')':''):''}${b.at?', atualizado em '+fmtD(iso(new Date(b.at))):''}${b.ref?', ref. '+esc(b.ref):''}</small></div><b>${money(b.valor||0)}</b></div>`).join('')||'<p class=mut>Nenhum bem cadastrado. Toque em + para adicionar.</p>'}</div>${fab('addbem')}`}
+
+function bemForm(id){const L=S.bens,e=L.find(x=>x.id==id)||{tipo:'imovel',desc:'',valor:'',fipe:'',yid:'',yname:'',at:0,ref:''},X={at:e.at||0,ref:e.ref||''},
+  F=[{k:'tipo',l:'Tipo',opts:[['imovel','Imóvel'],['carro','Carro'],['moto','Moto'],['outro','Outro']]},{k:'desc',l:'Descrição'},{k:'valor',l:'Valor atual (R$)',t:'number'},{k:'fipe',l:'Código FIPE (ex.: 005340-6)',opt:1},{k:'yid',l:'Ano e combustível',opts:[[e.yid||'',e.yname||'Busque pelo código FIPE']]}];
+  sheet(id?'Editar bem':'Novo bem',F,e,r=>{
+    if(fipeVT[r.tipo])r.yname=r.yid?(f.elements.yid.selectedOptions[0]?.text||''):'';else{r.fipe='';r.yid='';r.yname=''}
+    Object.assign(r,fipeVT[r.tipo]?X:{at:0,ref:''});id?Object.assign(e,r):L.push({...r,id:uid()})},id&&(()=>S.bens=L.filter(x=>x!==e)));
+  const f=$('#sheet').firstChild,fl=f.elements.fipe.parentNode,yl=f.elements.yid.parentNode,bt=document.createElement('button'),st=document.createElement('small');
+  bt.type='button';bt.className='ghost';bt.textContent='Buscar na FIPE';yl.after(bt,st);
+  const tg=()=>[fl,yl,bt,st].forEach(n=>n.hidden=!fipeVT[f.elements.tipo.value]);f.elements.tipo.onchange=tg;tg();
+  bt.onclick=async()=>{const c=f.elements.fipe.value.trim();if(!c){st.textContent='Informe o código FIPE.';return}st.textContent='Buscando...';
+    try{const ys=await fipeGet(f.elements.tipo.value,c);f.elements.yid.innerHTML='<option value="">Selecione o ano...</option>'+ys.map(y=>`<option value="${esc(y.code)}">${esc(y.name)}</option>`).join('');st.textContent='Escolha o ano e combustível para trazer o valor.'}
+    catch{st.textContent='Não consegui consultar a FIPE. Confira o código e a conexão.'}};
+  f.elements.yid.onchange=async()=>{const y=f.elements.yid.value;if(!y)return;st.textContent='Buscando valor...';
+    try{const j=await fipeGet(f.elements.tipo.value,f.elements.fipe.value.trim(),y),v=fipePrice(j);if(!(v>0))throw 0;f.elements.valor.value=v;X.at=Date.now();X.ref=j.referenceMonth||'';st.textContent=`${j.brand||''} ${j.model||''}: ${j.price}${j.referenceMonth?' (ref. '+j.referenceMonth+')':''}`}
+    catch{st.textContent='Não consegui buscar o valor deste ano.'}}}
+
+async function fipeAll(){const L=S.bens.filter(b=>fipeVT[b.tipo]&&b.fipe&&b.yid),m=t=>{const e=$('#bmsg');if(e)e.textContent=t};
+  if(!L.length)return m('Nenhum veículo com código FIPE e ano.');m('Atualizando valores...');let ok=0;
+  for(const b of L){try{const j=await fipeGet(b.tipo,b.fipe,b.yid),v=fipePrice(j);if(!(v>0))throw 0;b.valor=v;b.at=Date.now();b.ref=j.referenceMonth||'';ok++}catch{}}
+  save();render();m(`${ok} de ${L.length} atualizado(s) pela FIPE.`)}
+
 // ===== Backup =====
 const LAST='financas.last',lastB=()=>+localStorage.getItem(LAST)||0,stamp=()=>localStorage.setItem(LAST,Date.now());
 const idb=(m,v)=>new Promise((ok,no)=>{const q=indexedDB.open('fin',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onerror=no;q.onsuccess=()=>{const s=q.result.transaction('k',m=='get'?'readonly':'readwrite').objectStore('k'),r=m=='get'?s.get('fh'):s.put(v,'fh');r.onsuccess=()=>ok(r.result);r.onerror=no}});
@@ -154,7 +195,7 @@ async function backup(){const f=new File([JSON.stringify(S,null,1)],'financas-ba
 // ===== Ações =====
 const ACT={
   nav:id=>{ui.tab=id;render();scrollTo(0,0)},per:id=>{ui.per=id;render()},invtab:id=>{ui.inv=id;render()},chart:id=>{ui.ch=id;render()},myr:id=>{ui.my=id;render()},
-  close:()=>$('#sheet').hidden=true,addtx:()=>txForm(),edittx:txForm,addinv:()=>invForm(),editinv:invForm,backup,
+  close:()=>$('#sheet').hidden=true,addtx:()=>txForm(),edittx:txForm,addinv:()=>invForm(),editinv:invForm,addbem:()=>bemForm(),editbem:bemForm,fipeall:fipeAll,backup,
   install:async()=>{DP.prompt();await DP.userChoice;DP=null;render()},
   link:async()=>{try{FH=await showSaveFilePicker({suggestedName:'financas-backup.json',types:[{accept:{'application/json':['.json']}}]});await idb('put',FH);await fileWrite();render()}catch{}},
   reativar:async()=>{try{await FH.requestPermission({mode:'readwrite'});await fileWrite();render()}catch{}},
